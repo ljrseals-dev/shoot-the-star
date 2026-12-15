@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Shoot the Star</title>
+<meta name="claude:search" content="Shoot the Star is a 3D carnival shooting gallery. Hold to spray BBs from an air gun and shoot every bit of red out of a paper star at a night amusement park with a glowing Ferris wheel. Works with mouse or touch. Like the classic fair game Shoot the Star Out.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#0a0818;--fg:#fff3e8;--ac:#ff3b30}
+@media (prefers-color-scheme:dark){:root{--bg:#0a0818;--fg:#fff3e8}}
+:root[data-theme="light"]{--bg:#0a0818;--fg:#fff3e8}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font-family:system-ui,sans-serif;overflow:hidden;touch-action:none;user-select:none}
+canvas{display:block;width:100%;height:100%;cursor:crosshair}
+#hud{position:fixed;top:env(safe-area-inset-top,0px);left:0;right:0;display:flex;justify-content:space-between;padding:12px 16px;font-weight:700;font-size:18px;pointer-events:none;text-shadow:0 1px 4px #000}
+#msg{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:rgba(10,8,24,.85);text-align:center;gap:12px;padding:24px}
+#msg h1{margin:0;font-size:40px;color:var(--ac)}
+button{font:inherit;font-weight:700;padding:12px 28px;border:0;border-radius:24px;background:var(--ac);color:#fff;cursor:pointer}
+</style></head><body>
+<div id="hud"><span id="ammo">BBs 450</span><span id="red">Red left 100%</span></div>
+<div id="msg"><h1>SHOOT THE STAR</h1><p>Aim with your mouse or finger and hold to spray BBs.<br>Shoot every bit of red out of the star.</p><button id="go">Loading…</button></div>
+<script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
+<script>
+const $=id=>document.getElementById(id),rnd=Math.random;
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x0a0818);scene.fog=new THREE.Fog(0x0a0818,18,70);
+const cam=new THREE.PerspectiveCamera(60,1,.1,120);cam.position.set(0,1.7,2.5);cam.lookAt(0,2.2,-6);
+const ren=new THREE.WebGLRenderer({antialias:true});ren.setPixelRatio(Math.min(devicePixelRatio,2));document.body.prepend(ren.domElement);
+scene.add(new THREE.HemisphereLight(0xffd0a0,0x201040,.9));
+const spot=new THREE.SpotLight(0xfff2d0,3,30,.6,.5);spot.position.set(0,5,0);spot.target.position.set(0,2.2,-6);scene.add(spot,spot.target);
+const mat=(c,e)=>new THREE.MeshStandardMaterial({color:c,emissive:e||0,roughness:.7});
+// ground and booth
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(200,200),mat(0x1a1530));ground.rotation.x=-Math.PI/2;scene.add(ground);
+const counter=new THREE.Mesh(new THREE.BoxGeometry(7,.9,1),mat(0x7a1f1f));counter.position.set(0,.45,.2);scene.add(counter);
+for(let i=0;i<14;i++){const s=new THREE.Mesh(new THREE.BoxGeometry(.75,.08,6),mat(i%2?0xffffff:0xe02020));s.position.set(-4.9+i*.75,4.4,.5);s.rotation.x=.12;scene.add(s)}
+[-5,5].forEach(x=>{const p=new THREE.Mesh(new THREE.CylinderGeometry(.1,.1,4.4),mat(0xdddddd));p.position.set(x,2.2,-2);scene.add(p)});
+const back=new THREE.Mesh(new THREE.PlaneGeometry(12,7),mat(0x2a1450));back.position.set(0,3.5,-6.1);scene.add(back);
+// target: paper + red star mask
+const T={y:2.2,w:4,z:-6},S=256;
+const mask=document.createElement('canvas');mask.width=mask.height=S;const mg=mask.getContext('2d',{willReadFrequently:true});
+mg.fillStyle='#e0201c';mg.beginPath();for(let i=0;i<10;i++){const a=-Math.PI/2+i*Math.PI/5,r=i%2?42:104;mg.lineTo(128+Math.cos(a)*r,136+Math.sin(a)*r)}mg.closePath();mg.fill();
+const tc=document.createElement('canvas');tc.width=tc.height=S;const tg=tc.getContext('2d'),tex=new THREE.CanvasTexture(tc);
+const holes=[];
+function count(){const d=mg.getImageData(0,0,S,S).data;let n=0;for(let i=3;i<d.length;i+=4)if(d[i]>128)n++;return n}
+const total=count();
+function paint(){tg.fillStyle='#f3ead2';tg.fillRect(0,0,S,S);tg.strokeStyle='#b9a77a';tg.lineWidth=6;tg.strokeRect(3,3,S-6,S-6);tg.drawImage(mask,0,0);
+  tg.fillStyle='rgba(30,20,10,.45)';holes.forEach(h=>{tg.beginPath();tg.arc(h[0],h[1],1.6,0,6.3);tg.fill()});tex.needsUpdate=true}
+const target=new THREE.Mesh(new THREE.PlaneGeometry(T.w,T.w),new THREE.MeshBasicMaterial({map:tex}));target.position.set(0,T.y,T.z);scene.add(target);
+// park backdrop
+const wheel=new THREE.Group();wheel.position.set(-10,8,-26);scene.add(wheel);
+const ring=new THREE.Mesh(new THREE.TorusGeometry(8,.12,8,48),mat(0xcccccc,0x334466));wheel.add(ring);
+const pts=[],cols=[],spk=[];
+for(let i=0;i<24;i++){const a=i/24*6.283;pts.push(Math.cos(a)*8,Math.sin(a)*8,0);const c=new THREE.Color().setHSL(i/24,1,.6);cols.push(c.r,c.g,c.b);if(i%2===0){spk.push(0,0,0,Math.cos(a)*8,Math.sin(a)*8,0)}}
+const bg=new THREE.BufferGeometry();bg.setAttribute('position',new THREE.Float32BufferAttribute(pts,3));bg.setAttribute('color',new THREE.Float32BufferAttribute(cols,3));
+wheel.add(new THREE.Points(bg,new THREE.PointsMaterial({size:.7,vertexColors:true})));
+const sg=new THREE.BufferGeometry();sg.setAttribute('position',new THREE.Float32BufferAttribute(spk,3));wheel.add(new THREE.LineSegments(sg,new THREE.LineBasicMaterial({color:0x8899cc})));
+const cabins=[];for(let i=0;i<12;i++){const a=i/12*6.283,c=new THREE.Mesh(new THREE.BoxGeometry(1,.9,.8),mat(new THREE.Color().setHSL(i/12,.8,.5).getHex(),0x111111));c.position.set(Math.cos(a)*8,Math.sin(a)*8,0);wheel.add(c);cabins.push(c)}
+const leg=new THREE.Mesh(new THREE.CylinderGeometry(.2,.2,10),mat(0x556677));leg.position.set(-10,4,-26);scene.add(leg);
+const tent=new THREE.Mesh(new THREE.ConeGeometry(6,6,12),mat(0xd02060,0x300010));tent.position.set(14,5,-24);scene.add(tent);
+const tb=new THREE.Mesh(new THREE.CylinderGeometry(6,6,4,12),mat(0xffffff,0x222233));tb.position.set(14,2,-24);scene.add(tb);
+const sp=[];for(let i=0;i<500;i++){const a=rnd()*6.283,r=60+rnd()*20;sp.push(Math.cos(a)*r,10+rnd()*40,-Math.abs(Math.sin(a))*r-10)}
+const sgm=new THREE.BufferGeometry();sgm.setAttribute('position',new THREE.Float32BufferAttribute(sp,3));scene.add(new THREE.Points(sgm,new THREE.PointsMaterial({size:.4,color:0xffffff,fog:false})));
+const sl=[],sc=[];for(let s=0;s<3;s++)for(let i=0;i<=30;i++){const t=i/30,x=-5+t*10;sl.push(x,4.1-Math.sin(t*3.14)*.5,-2+s*1.2);const c=new THREE.Color().setHSL((i*.13+s*.3)%1,1,.6);sc.push(c.r,c.g,c.b)}
+const slg=new THREE.BufferGeometry();slg.setAttribute('position',new THREE.Float32BufferAttribute(sl,3));slg.setAttribute('color',new THREE.Float32BufferAttribute(sc,3));scene.add(new THREE.Points(slg,new THREE.PointsMaterial({size:.25,vertexColors:true})));
+// gun
+const gun=new THREE.Group();gun.position.set(.45,1.15,.9);scene.add(gun);
+const barrel=new THREE.Mesh(new THREE.BoxGeometry(.07,.07,.9),mat(0x222222));barrel.position.z=.45;gun.add(barrel);
+const stock=new THREE.Mesh(new THREE.BoxGeometry(.1,.2,.4),mat(0x6b3a1a));stock.position.set(0,-.06,-.1);gun.add(stock);
+const flash=new THREE.PointLight(0xffcc66,0,6);flash.position.z=1;gun.add(flash);
+// tracers
+const tr=[];for(let i=0;i<24;i++){const m=new THREE.Mesh(new THREE.SphereGeometry(.04,6,4),new THREE.MeshBasicMaterial({color:0xffe080}));m.visible=false;scene.add(m);tr.push({m,t:0,a:new THREE.Vector3(),b:new THREE.Vector3()})}
+let ti=0,recoil=0,ac;
+function pop(){if(!ac)return;const b=ac.createBuffer(1,2200,ac.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=(rnd()*2-1)*Math.pow(1-i/d.length,3)*.4;const s=ac.createBufferSource();s.buffer=b;s.connect(ac.destination);s.start()}
+// game
+const AMMO=450,PER=4;let ammo=AMMO,over=true,down=false,last=0,t0=0,pct=100,aim=new THREE.Vector3(0,T.y,T.z),px=innerWidth/2,py=innerHeight/2;
+const G=window.__game={get ammo(){return ammo},get remaining(){return pct},get over(){return over}};
+const ray=new THREE.Raycaster(),plane=new THREE.Plane(new THREE.Vector3(0,0,1),-T.z),v2=new THREE.Vector2();
+function setAim(){v2.set(px/innerWidth*2-1,-(py/innerHeight)*2+1);ray.setFromCamera(v2,cam);const p=new THREE.Vector3();if(ray.ray.intersectPlane(plane,p)){p.x=Math.max(-3,Math.min(3,p.x));p.y=Math.max(-.5,Math.min(5,p.y));aim.copy(p)}}
+const gs=()=>(rnd()+rnd()+rnd()-1.5)*.2;
+function shoot(){
+  mg.globalCompositeOperation='destination-out';
+  const muz=new THREE.Vector3(0,0,1.0);gun.localToWorld(muz);
+  for(let i=0;i<PER;i++){
+    const x=aim.x+gs(),y=aim.y+gs(),cx=(x+T.w/2)/T.w*S,cy=(T.y+T.w/2-y)/T.w*S;
+    mg.beginPath();mg.arc(cx,cy,7,0,6.3);mg.fill();
+    if(cx>0&&cx<S&&cy>0&&cy<S&&holes.length<2500)holes.push([cx,cy]);
+    const t=tr[ti++%tr.length];t.a.copy(muz);t.b.set(x,y,T.z+.02);t.t=0;t.m.visible=true;
+  }
+  mg.globalCompositeOperation='source-over';
+  ammo-=PER;recoil=.12;flash.intensity=3;pop();if(navigator.vibrate)navigator.vibrate(8);
+  paint();pct=count()/total*100;hud();
+  if(pct<=1.5)end(true);else if(ammo<=0)end(false);
+}
+function hud(){$('ammo').textContent='BBs '+Math.max(ammo,0);$('red').textContent='Red left '+Math.max(pct,0).toFixed(0)+'%'}
+function end(win){over=true;$('msg').style.display='flex';$('msg').querySelector('h1').textContent=win?'STAR DOWN!':'OUT OF BBs';
+  $('msg').querySelector('p').textContent=win?`Cleared in ${((performance.now()-t0)/1000).toFixed(1)}s with ${ammo} BBs left.`:`${pct.toFixed(0)}% of the red is still standing.`;$('go').textContent='Play again'}
+function start(){if(!ac)try{ac=new AudioContext()}catch(e){}
+  mg.globalCompositeOperation='source-over';mg.clearRect(0,0,S,S);mg.fillStyle='#e0201c';mg.beginPath();for(let i=0;i<10;i++){const a=-Math.PI/2+i*Math.PI/5,r=i%2?42:104;mg.lineTo(128+Math.cos(a)*r,136+Math.sin(a)*r)}mg.closePath();mg.fill();
+  holes.length=0;ammo=AMMO;pct=100;over=false;t0=performance.now();paint();hud();$('msg').style.display='none'}
+$('go').onclick=start;$('go').textContent='Play';paint();
+const cv=ren.domElement;
+cv.addEventListener('pointerdown',e=>{px=e.clientX;py=e.clientY;down=true;setAim()});
+addEventListener('pointermove',e=>{px=e.clientX;py=e.clientY;setAim()});
+addEventListener('pointerup',()=>down=false);addEventListener('pointercancel',()=>down=false);
+function resize(){ren.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.fov=innerWidth<innerHeight?80:60;cam.updateProjectionMatrix()}
+addEventListener('resize',resize);resize();
+const clock=new THREE.Clock();
+(function loop(){requestAnimationFrame(loop);const dt=Math.min(clock.getDelta(),.05),now=performance.now();
+  if(!over&&down&&now-last>120){last=now;shoot()}
+  wheel.rotation.z-=dt*.15;cabins.forEach(c=>c.rotation.z=-wheel.rotation.z);
+  recoil=Math.max(0,recoil-dt*.8);gun.position.z=.9-recoil;flash.intensity*=.7;
+  gun.lookAt(aim);
+  tr.forEach(t=>{if(t.m.visible){t.t+=dt/.12;if(t.t>=1)t.m.visible=false;else t.m.position.lerpVectors(t.a,t.b,t.t)}});
+  ren.render(scene,cam);
+})();
+</script></body></html>

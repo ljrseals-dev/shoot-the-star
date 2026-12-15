@@ -1,0 +1,1 @@
+{"name":"shoot-the-star","version":"0.1.0","private":true,"description":"Carnival BB-gun shooting gallery in Three.js, Unrealistic Engine ecosystem","scripts":{"serve":"npx http-server . -p 8080 -c-1","test":"playwright test"},"devDependencies":{"@playwright/test":"^1.48.0"}}
